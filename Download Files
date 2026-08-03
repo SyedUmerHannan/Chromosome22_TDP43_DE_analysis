@@ -1,0 +1,63 @@
+# Activate your environment
+conda activate genomics
+
+# Create main project directory
+mkdir ~/genomics
+cd ~/genomics
+
+# Create subdirectories for each analysis step
+mkdir subsampled_data
+mkdir trimmed_data
+mkdir references
+#you can create multiple folders in the same command:
+mkdir -p qc_reports/fastqc_raw qc_reports/fastqc_trimmed qc_reports/fastp
+mkdir alignment
+mkdir salmon_quant
+mkdir counts
+mkdir -p results/tables results/figures results/enrichment
+mkdir logs
+
+# View the structure
+tree
+
+ftp.ensembl.org/pub/
+├── release-110/              # Release version (we use 110)
+│   ├── fasta/                # Sequence files
+│   │   └── homo_sapiens/
+│   │       ├── dna/          # Genomic DNA sequences
+│   │       ├── cdna/         # Transcriptome (cDNA)
+│   │       └── pep/          # Protein sequences
+│   ├── gtf/                  # Gene annotation files
+│   │   └── homo_sapiens/
+│   └── gff3/                 # Alternative annotation format
+└── current_fasta/            # Symlink to latest release
+
+cd ~/genomics/references
+
+# Download human chromosome 22 sequence
+echo "Downloading chromosome 22 genome..."
+wget https://ftp.ensembl.org/pub/release-110/fasta/homo_sapiens/dna/Homo_sapiens.GRCh38.dna.chromosome.22.fa.gz
+gunzip Homo_sapiens.GRCh38.dna.chromosome.22.fa.gz
+
+cd ~/genomics/references
+# Download full GTF annotation
+echo "Downloading gene annotation..."
+wget https://ftp.ensembl.org/pub/release-110/gtf/homo_sapiens/Homo_sapiens.GRCh38.110.gtf.gz
+gunzip Homo_sapiens.GRCh38.110.gtf.gz
+
+# Extract chromosome 22 annotations only
+echo "Extracting chr22 annotations..."
+grep -E "^#|^22	" Homo_sapiens.GRCh38.110.gtf > Homo_sapiens.GRCh38.110.chr22.gtf
+
+cd ~/genomics/references
+# Download transcriptome and extract chr22 transcripts
+echo "Downloading transcriptome..."
+wget https://ftp.ensembl.org/pub/release-110/fasta/homo_sapiens/cdna/Homo_sapiens.GRCh38.cdna.all.fa.gz
+gunzip -c Homo_sapiens.GRCh38.cdna.all.fa.gz | awk '/^>/ {keep = /chromosome:GRCh38:22:/} keep' > transcriptome_chr22.fa
+
+cd ~/genomics/references
+# Download transcriptome and extract chr22 transcripts
+echo "Downloading transcriptome..."
+wget https://ftp.ensembl.org/pub/release-110/fasta/homo_sapiens/cdna/Homo_sapiens.GRCh38.cdna.all.fa.gz
+gunzip -c Homo_sapiens.GRCh38.cdna.all.fa.gz | awk '/^>/ {keep = /chromosome:GRCh38:11:/} keep' > transcriptome_chr22.fa
+                
