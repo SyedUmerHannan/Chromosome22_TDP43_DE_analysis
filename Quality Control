@@ -1,0 +1,77 @@
+cd ~/genomics
+
+# Activate environment
+conda activate genomics
+
+# Run FastQC on all raw FASTQ files
+fastqc raw_data/*.fastq.gz -o qc_reports/fastqc_raw -t 4
+
+# List the generated reports
+ls -la qc_reports/fastqc_raw/
+
+cd ~/genomics
+
+# Process one sample first to understand the output
+fastp \
+    --in1 raw_data/KO_1_SRR10045016_1.fastq.gz \
+    --in2 raw_data/KO_1_SRR10045016_2.fastq.gz \
+    --out1 trimmed_data/KO_1_SRR10045016_1.trimmed.fastq.gz \
+    --out2 trimmed_data/KO_1_SRR10045016_2.trimmed.fastq.gz \
+    --qualified_quality_phred 20 \
+    --length_required 36 \
+    --detect_adapter_for_pe \
+    --overrepresentation_analysis \
+    --thread 4 \
+    --json qc_reports/fastp/KO_1.json \
+    --html qc_reports/fastp/KO_1.html
+
+# View the HTML report
+open qc_reports/fastp/KO_1.html
+
+cd ~/genomics
+
+# Define sample IDs
+SAMPLES="KO_1_SRR10045016 KO_2_SRR10045017 KO_3_SRR10045018 WT_1_SRR10045019 WT_2_SRR10045020 WT_3_SRR10045021"
+
+# Process each sample
+for SAMPLE in $SAMPLES; do
+    fastp \
+        --in1 raw_data/${SAMPLE}_1.fastq.gz \
+        --in2 raw_data/${SAMPLE}_2.fastq.gz \
+        --out1 trimmed_data/${SAMPLE}_1.trimmed.fastq.gz \
+        --out2 trimmed_data/${SAMPLE}_2.trimmed.fastq.gz \
+        --qualified_quality_phred 20 \
+        --length_required 36 \
+        --detect_adapter_for_pe \
+        --overrepresentation_analysis \
+        --thread 4 \
+        --json qc_reports/fastp/${SAMPLE}.json \
+        --html qc_reports/fastp/${SAMPLE}.html \
+        2>> logs/fastp.log
+done
+
+ls -lh trimmed_data/
+
+# Compare file sizes before and after trimming
+echo "=== Raw vs Trimmed File Sizes ==="
+ls -lh raw_data/*_1.fastq.gz
+ls -lh trimmed_data/*_1.trimmed.fastq.gz
+
+# Get read counts before and after
+seqkit stats raw_data/*_1.fastq.gz trimmed_data/*_1.trimmed.fastq.gz
+
+cd ~/genomics
+
+# Run FastQC on trimmed files
+fastqc trimmed_data/*.fastq.gz -o qc_reports/fastqc_trimmed -t 4
+
+#Compare a sample before and after
+#browse the HTML reports
+
+cd ~/genomics
+
+# Generate a comprehensive report with all QC data
+multiqc qc_reports/ -o qc_reports -n multiqc_all --force
+
+# Open the combined report in the browser:
+qc_reports/multiqc_all.html
