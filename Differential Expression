@@ -1,0 +1,69 @@
+conda activate genomics
+
+mamba install -c conda-forge -c bioconda jupyter jupyterlab r-irkernel -y
+
+R -e "IRkernel::installspec(name='genomics', displayname='R (DESeq2)')"
+
+# Verify installation
+jupyter --version
+
+cd ~/genomics
+
+# Launch Jupyter Notebook
+jupyter notebook
+
+library(DESeq2)
+library(tximport)
+
+txi <- readRDS("~/genomics/counts/tximport.rds")
+sample_info <- read.table("~/genomics/counts/sample_info.tsv", header = TRUE, sep = "\t")
+
+# Set factor levels (WT as reference)
+sample_info$condition <- factor(sample_info$condition, levels = c("WT", "KO"))
+
+cat(paste0("Samples: ", nrow(sample_info), "\n"))
+cat(paste0("Genes: ", nrow(txi$counts), "\n"))
+cat(paste0("Conditions: ", paste(levels(sample_info$condition), collapse = " vs "), "\n"))
+
+dds <- DESeqDataSetFromTximport(txi, colData = sample_info, design = ~ condition)
+
+# Pre-filtering: Remove genes with very low counts
+keep <- rowSums(counts(dds) >= 10) >= 3
+dds <- dds[keep, ]
+cat(paste0("Genes after filtering (>=10 counts in >=3 samples): ", nrow(dds), "\n"))
+
+dds <- DESeq(dds)
+                res <- results(dds, contrast = c("condition", "KO", "WT"))
+res <- res[order(res$padj), ]
+
+summary(res)
+
+# Significant: padj < 0.05 and |log2FC| > 1
+sig_genes <- subset(res, padj < 0.05 & abs(log2FoldChange) > 1)
+sig_genes <- sig_genes[order(sig_genes$padj), ]
+
+cat(paste0("Total significant genes: ", nrow(sig_genes), "\n"))
+cat(paste0("Upregulated in KO: ", sum(sig_genes$log2FoldChange > 0, na.rm = TRUE), "\n"))
+cat(paste0("Downregulated in KO: ", sum(sig_genes$log2FoldChange < 0, na.rm = TRUE), "\n"))
+
+dir.create("~/genomics/results/tables", showWarnings = FALSE, recursive = TRUE)
+
+# All results
+all_res <- as.data.frame(res)
+all_res$gene_id <- rownames(all_res)
+all_res <- all_res[, c("gene_id", "baseMean", "log2FoldChange", "lfcSE", "stat", "pvalue", "padj")]
+write.csv(all_res, "~/genomics/results/tables/deseq2_all_results.csv", row.names = FALSE)
+
+# Significant genes only
+sig_res <- as.data.frame(sig_genes)
+sig_res$gene_id <- rownames(sig_res)
+sig_res <- sig_res[, c("gene_id", "baseMean", "log2FoldChange", "lfcSE", "stat", "pvalue", "padj")]
+write.csv(sig_res, "~/genomics/results/tables/deseq2_significant.csv", row.names = FALSE)
+
+# Normalized counts
+norm_counts <- as.data.frame(counts(dds, normalized = TRUE))
+norm_counts$gene_id <- rownames(norm_counts)
+write.csv(norm_counts, "~/genomics/results/tables/normalized_counts.csv", row.names = FALSE)
+
+# Save DESeq2 object for later use
+saveRDS(dds, "~/genomics/results/deseq2_object.rds")
